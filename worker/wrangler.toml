@@ -1,0 +1,14 @@
+# لو حبيت ترفع من الترمنال بدل الداشبورد: npx wrangler deploy
+name = "aslehni-push"
+main = "push-worker.js"
+compatibility_date = "2025-01-01"
+
+[[kv_namespaces]]
+binding = "SUBS"
+id = "PUT_KV_NAMESPACE_ID_HERE"
+
+[triggers]
+crons = ["*/5 * * * *"]
+
+[observability]
+enabled = true

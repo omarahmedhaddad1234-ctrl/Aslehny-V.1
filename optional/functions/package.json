@@ -1,0 +1,12 @@
+{
+  "name": "aslehni-functions",
+  "description": "سيرفر اختياري لأصلحني: إشعارات مجدولة + مساعد أسئلة",
+  "engines": { "node": "20" },
+  "main": "index.js",
+  "dependencies": {
+    "firebase-admin": "^12.6.0",
+    "firebase-functions": "^5.1.1",
+    "adhan": "^4.4.3"
+  },
+  "private": true
+}

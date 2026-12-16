@@ -1,0 +1,71 @@
+rules_version = '2';
+// =========================================================
+// قواعد أمان Firestore لأصلحني
+// حطها في Firebase Console > Firestore Database > Rules
+// =========================================================
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() { return request.auth != null; }
+    function isMe(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // بيانات المستخدم: هو بس اللي يكتب، وأي حد داخل يقدر يقرا الأساسي
+    match /users/{uid} {
+      allow read: if signedIn();
+      allow create, update: if isMe(uid);
+      allow delete: if false;
+
+      // سجل الأيام (التشكيل)
+      match /days/{dateKey} {
+        allow read: if signedIn();
+        allow write: if isMe(uid);
+      }
+    }
+
+    match /groups/{gid} {
+      // المهام اليومية الأساسية (الصلوات، السنن، الأذكار، الورد، الباقيات، آية الكرسي)
+      // بتتكتب مرة واحدة في core وقت إنشاء المجموعة، ومحدش يقدر يغيّرها بعد كده.
+      // المهام اللي بيضيفها الأعضاء بتتحفظ في tasks، وبتزيد عنصر واحد بس في المرة.
+      function newTask() {
+        return request.resource.data.tasks[request.resource.data.tasks.size() - 1];
+      }
+
+      // أي حد مسجل يقدر يقرا المجموعة (محتاجها للدخول بالكود)
+      allow read: if signedIn();
+      allow create: if signedIn()
+                    && request.resource.data.ownerUid == request.auth.uid
+                    && request.resource.data.name is string
+                    && request.resource.data.code is string
+                    && request.resource.data.core is list     // الأساسية بتتكتب مرة واحدة هنا
+                    && request.resource.data.tasks is list;
+
+      // صاحب المجموعة: يعدّل الاسم والأعضاء... لكن ممنوع يلمس core أو الكود أو الملكية
+      allow update: if signedIn()
+                    && resource.data.ownerUid == request.auth.uid
+                    && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['core', 'code', 'ownerUid']);
+
+      // أي عضو: يضيف مهمة زيادة واحدة بس، وممنوع يمسح أو يعدّل أي مهمة موجودة
+      // (المهام الأساسية مش في tasks أصلاً، وcore مقفولة فوق — فمفيش طريقة
+      //  يمسح مهمة أساسية أو يعدّلها حتى لو كتب في الداتابيز مباشرة)
+      // tasks.hasAll(القديم) + العدد +١ = زيادة بس، من غير حذف ولا تعديل
+      allow update: if signedIn()
+                    && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['tasks'])
+                    && request.resource.data.tasks.size() == resource.data.get('tasks', []).size() + 1
+                    && request.resource.data.tasks.hasAll(resource.data.get('tasks', []))
+                    && !(newTask().id in resource.data.get('core', []))
+                    && newTask().label is string
+                    && newTask().label.size() > 0
+                    && newTask().label.size() <= 80
+                    && newTask().points is number;
+
+      allow delete: if signedIn() && resource.data.ownerUid == request.auth.uid;
+
+      match /members/{uid} {
+        allow read: if signedIn();
+        // كل واحد بيكتب سجله هو بس
+        allow create, update: if isMe(uid);
+        allow delete: if isMe(uid) || (signedIn() && get(/databases/$(database)/documents/groups/$(gid)).data.ownerUid == request.auth.uid);
+      }
+    }
+  }
+}

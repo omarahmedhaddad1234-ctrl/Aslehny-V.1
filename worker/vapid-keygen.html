@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>مفاتيح VAPID — أصلحني</title>
+<style>
+  :root { --green:#0E3B34; --sand:#F6EFDF; --gold:#D9A94C; --ink:#0b1a17; }
+  * { box-sizing:border-box; }
+  body { margin:0; padding:22px; font-family:system-ui,-apple-system,"Segoe UI",Tahoma,sans-serif;
+         background:var(--sand); color:var(--ink); line-height:1.7; }
+  .wrap { max-width:760px; margin:0 auto; }
+  h1 { font-size:20px; color:var(--green); margin:0 0 6px; }
+  p.sub { margin:0 0 18px; color:#5a6b66; font-size:14px; }
+  .card { background:#fff; border:1px solid #e2dcc9; border-radius:14px; padding:16px; margin-bottom:14px; }
+  h2 { font-size:15px; margin:0 0 8px; color:var(--green); }
+  .hint { font-size:13px; color:#5a6b66; margin:0 0 10px; }
+  textarea { width:100%; min-height:90px; border:1px solid #d8d2bf; border-radius:10px; padding:10px;
+             font-family:ui-monospace,Menlo,Consolas,monospace; font-size:12px; direction:ltr; text-align:left;
+             background:#fbfaf5; resize:vertical; }
+  button { border:0; border-radius:10px; padding:11px 16px; font-size:14px; font-family:inherit; cursor:pointer; }
+  .primary { background:var(--green); color:#fff; }
+  .ghost { background:#eee8d6; color:var(--green); }
+  .warn { background:#fff5e0; border:1px solid var(--gold); border-radius:12px; padding:12px; font-size:13px; }
+  .danger { background:#fdecec; border:1px solid #e5b4b4; border-radius:12px; padding:12px; font-size:13px; margin-top:10px; }
+  .row { display:flex; gap:8px; flex-wrap:wrap; margin-top:10px; }
+  .ok { color:#0a7a4a; font-weight:600; }
+  code { background:#eee8d6; padding:1px 5px; border-radius:5px; font-size:12px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>مفاتيح VAPID لأصلحني</h1>
+  <p class="sub">الصفحة دي بتعمل المفتاحين اللي محتاجهم عشان الإشعارات توصل والتطبيق مقفول.
+  كل حاجة بتحصل جوه المتصفح بتاعك — مفيش نت، ومفيش حاجة بتتبعت لأي مكان.</p>
+
+  <div class="card">
+    <h2>١) اعمل المفاتيح</h2>
+    <p class="hint">دوس مرة واحدة. لو عملت تاني، المفاتيح القديمة بتبقى لاغية ولازم تحط الجديدة في الـ Worker وفي <code>js/config.js</code>.</p>
+    <button class="primary" id="gen">اعمل المفاتيح</button>
+    <p id="msg" class="hint" style="margin-top:10px"></p>
+  </div>
+
+  <div class="card" id="out" style="display:none">
+    <h2>٢) المفتاح العام (public)</h2>
+    <p class="hint">ده يتحط في <code>js/config.js</code> في <code>push.vapidPublicKey</code>. مش سر — عادي يبقى في الكود.</p>
+    <textarea id="pub" readonly></textarea>
+    <div class="row"><button class="ghost" data-copy="pub">انسخ المفتاح العام</button></div>
+
+    <h2 style="margin-top:22px">٣) المفتاح الخاص (private)</h2>
+    <p class="hint">ده يتحط في Cloudflare كـ Secret اسمه <code>VAPID_PRIVATE_JWK</code> — ومش يتحط في التطبيق ولا في GitHub ولا يتبعت لحد.</p>
+    <textarea id="priv" readonly style="min-height:130px"></textarea>
+    <div class="row"><button class="ghost" data-copy="priv">انسخ المفتاح الخاص</button></div>
+    <div class="danger">لو المفتاح ده اتسرب، أي حد يقدر يبعت إشعارات لعنوانك. لو حصل، ارجع هنا واعمل مفاتيح جديدة
+    وغيّرهم في الاتنين (الـ Worker والتطبيق) — كل الاشتراكات القديمة هتحتاج تتفعّل من جديد.</div>
+  </div>
+
+  <div class="warn">اقفل الصفحة بعد ما تخلص، وامسح المفتاح الخاص من الحافظة (clipboard) لو نسخته.</div>
+</div>
+<script>
+function b64u(buf) {
+  const b = new Uint8Array(buf);
+  let s = "";
+  for (let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
+  return btoa(s).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+document.getElementById("gen").addEventListener("click", async function () {
+  const msg = document.getElementById("msg");
+  if (!window.crypto || !crypto.subtle) {
+    msg.innerHTML = '<span style="color:#b00">المتصفح ده مش بيدعم التشفير اللازم. جرّب كروم أو سفير حديث، أو استخدم <code>worker/vapid-keygen.mjs</code> بـ node.</span>';
+    return;
+  }
+  msg.textContent = "بجهّز…";
+  try {
+    const pair = await crypto.subtle.generateKey({ name: "ECDSA", namedCurve: "P-256" }, true, ["sign", "verify"]);
+    const jwk = await crypto.subtle.exportKey("jwk", pair.privateKey);
+    const raw = new Uint8Array(await crypto.subtle.exportKey("raw", pair.publicKey)); // 65 بايت
+    document.getElementById("pub").value = b64u(raw);
+    document.getElementById("priv").value = JSON.stringify({ kty: "EC", crv: "P-256", x: jwk.x, y: jwk.y, d: jwk.d });
+    document.getElementById("out").style.display = "block";
+    msg.innerHTML = '<span class="ok">تمام — المفاتيح جاهزة. متعملهمش تاني بالغلط.</span>';
+  } catch (e) {
+    msg.textContent = "حصلت مشكلة: " + (e.message || e);
+  }
+});
+document.querySelectorAll("[data-copy]").forEach(function (btn) {
+  btn.addEventListener("click", async function () {
+    const el = document.getElementById(btn.dataset.copy);
+    try {
+      await navigator.clipboard.writeText(el.value);
+      const old = btn.textContent;
+      btn.textContent = "اتنسخ ✓";
+      setTimeout(function () { btn.textContent = old; }, 1500);
+    } catch (e) {
+      el.select();
+      btn.textContent = "دوس Ctrl+C";
+    }
+  });
+});
+</script>
+</body>
+</html>
